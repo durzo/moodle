@@ -80,7 +80,7 @@ final class db_test extends \advanced_testcase {
                 break;
 
             case 'oracle':
-                set_config('type', 'oci8po', 'auth_db');
+                set_config('type', 'oci8', 'auth_db');
                 set_config('sybasequoting', '1', 'auth_db');
                 break;
 
