@@ -83,9 +83,10 @@ class auth_plugin_db extends auth_plugin_base {
 
             $authdb = $this->db_init();
 
+            $placeholder = $this->db_placeholder($authdb, 0);
             $rs = $authdb->Execute("SELECT *
                                       FROM {$this->config->table}
-                                     WHERE {$this->config->fielduser} = ?", [$extusername]);
+                                     WHERE {$this->config->fielduser} = $placeholder", [$extusername]);
             if (!$rs) {
                 $authdb->Close();
                 debugging(get_string('auth_dbcantconnect','auth_db'));
@@ -111,9 +112,10 @@ class auth_plugin_db extends auth_plugin_base {
 
             $authdb = $this->db_init();
 
+            $placeholder = $this->db_placeholder($authdb, 0);
             $rs = $authdb->Execute("SELECT {$this->config->fieldpass}
                                       FROM {$this->config->table}
-                                     WHERE {$this->config->fielduser} = ?", [$extusername]);
+                                     WHERE {$this->config->fielduser} = $placeholder", [$extusername]);
             if (!$rs) {
                 $authdb->Close();
                 debugging(get_string('auth_dbcantconnect','auth_db'));
@@ -172,6 +174,25 @@ class auth_plugin_db extends auth_plugin_base {
     }
 
     /**
+     * Returns the bind placeholder for one value in an external database query.
+     *
+     * Most ADOdb drivers accept '?'. The oci8 and oci805 drivers pass the statement to
+     * oci_parse() unchanged, and Oracle has no '?' bind marker, so they need ':n'.
+     * ADOdb's Param() is not used because some drivers implement it inconsistently with
+     * their own Execute() (postgres64 returns '$n', pdo_pgsql returns '').
+     *
+     * @param ADOConnection $authdb Connection created by db_init().
+     * @param int $position Zero based position of the value in the bind array.
+     * @return string
+     */
+    protected function db_placeholder($authdb, $position) {
+        if (in_array($authdb->databaseType, ['oci8', 'oci805'], true)) {
+            return ':' . $position;
+        }
+        return '?';
+    }
+
+    /**
      * Returns user attribute mappings between moodle and the external database.
      *
      * @return array
@@ -224,9 +245,10 @@ class auth_plugin_db extends auth_plugin_base {
                 $fieldcount++;
             }
             $select = implode(', ', $select);
+            $placeholder = $this->db_placeholder($authdb, 0);
             $sql = "SELECT $select
                       FROM {$this->config->table}
-                     WHERE {$this->config->fielduser} = ?";
+                     WHERE {$this->config->fielduser} = $placeholder";
 
             if ($rs = $authdb->Execute($sql, [$extusername])) {
                 if (!$rs->EOF) {
@@ -497,9 +519,10 @@ class auth_plugin_db extends auth_plugin_base {
 
         $authdb = $this->db_init();
 
+        $placeholder = $this->db_placeholder($authdb, 0);
         $rs = $authdb->Execute("SELECT *
                                   FROM {$this->config->table}
-                                 WHERE {$this->config->fielduser} = ?", [$extusername]);
+                                 WHERE {$this->config->fielduser} = $placeholder", [$extusername]);
 
         if (!$rs) {
             throw new \moodle_exception('auth_dbcantconnect', 'auth_db');
@@ -600,15 +623,16 @@ class auth_plugin_db extends auth_plugin_base {
                 $nuvalue = $nuvalue['text'];
             }
             if ($nuvalue != $value) {
-                $update[] = $this->config->{"field_map_$key"} . " = ?";
+                $update[] = $this->config->{"field_map_$key"} . " = " . $this->db_placeholder($authdb, count($params));
                 $params[] = core_text::convert($nuvalue, 'utf-8', $this->config->extencoding);
             }
         }
         if (!empty($update)) {
+            $placeholder = $this->db_placeholder($authdb, count($params));
             $params[] = $extusername;
             $sql = "UPDATE {$this->config->table}
                        SET ".implode(',', $update)."
-                     WHERE {$this->config->fielduser} = ?";
+                     WHERE {$this->config->fielduser} = $placeholder";
             if (!$authdb->Execute($sql, $params)) {
                 throw new \moodle_exception('auth_dbupdateerror', 'auth_db');
             }
